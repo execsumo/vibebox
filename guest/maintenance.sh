@@ -52,6 +52,10 @@ update_mode_for() {
 housekeeping() {
     printf '\n== housekeeping ==\n'
     journalctl --vacuum-size=500M --vacuum-time=30d 2>&1 | tail -n 1 || true
+    if command -v npm >/dev/null 2>&1; then
+        # Verify/gc root's npm download cache without deleting valid package data.
+        npm cache verify --cache /root/.npm || printf 'npm cache verification failed\n' >&2
+    fi
     if command -v docker >/dev/null 2>&1 && systemctl is-active --quiet docker; then
         # Only images and build cache unused for a week. Never containers or
         # volumes: a stopped Compose stack keeps its database in a volume.

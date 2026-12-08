@@ -80,6 +80,25 @@ namespaced command:
 The guest uses one Tailscale node and Tailscale Services. The tailnet policy
 must grant each service before it can obtain a name and certificate.
 
+T3 Code is a user service (`systemctl --user status t3code.service`) that
+listens on loopback port `3773`. Its Tailscale Serve route must use the same
+HTTPS port because the T3 client requests the environment endpoint on the
+device's reported Tailscale DNS name:
+
+```bash
+tailscale serve --bg --https=3773 http://127.0.0.1:3773
+tailscale serve status
+tailnet_name="$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
+curl -fsS "https://${tailnet_name}:3773/.well-known/t3/environment"
+```
+
+The route is tailnet-only; do not use Funnel. Tailscale retains its Serve
+configuration across daemon restarts. User daily maintenance also checks the
+T3 service, the `:3773` proxy mapping, and that exact environment endpoint;
+it restarts T3 or repairs the Serve mapping when needed. The check lives in
+`~/.local/bin/vibebox-user-daily` and runs from
+`vibebox-user-daily.timer`.
+
 ## Updates and rebuilds
 
 `update` upgrades the OS packages and the toolchain. It runs from inside the
@@ -123,7 +142,7 @@ Two pre-installed jobs run `update` for you; the user configures them in
 |---|---|---|
 | `MAINTENANCE_ENABLED` | `true` | turns both jobs on or off |
 | `MAINTENANCE_DAILY_AT` | `01:00` | `update tools` |
-| `MAINTENANCE_WEEKLY_AT` | `Sun 02:00` | `update all`, then journal trim (500 MB / 30 days) and a prune of Docker images and build cache unused for a week |
+| `MAINTENANCE_WEEKLY_AT` | `Sun 02:00` | `update all`, journal trim (500 MB / 30 days), npm cache verification, and prune of Docker images and build cache unused for a week |
 
 Values are systemd calendar expressions in the guest's timezone; an empty
 value turns that job off; a run missed while the VM was off happens at the
@@ -143,6 +162,10 @@ In the guest they are `vibebox-maintenance-{daily,weekly}.timer` driving
 `vibebox-maintenance@.service`; `journalctl -u 'vibebox-maintenance@*'` shows
 every run. The implementation is `guest/maintenance.sh`. Ubuntu's
 unattended upgrades continue to apply security fixes daily on their own.
+The daily systemd tmpfiles cleanup removes `/tmp` and `/var/tmp` content
+inactive for more than 7 days. User maintenance
+runs `uv cache prune` to reclaim dangling Python cache entries. Neither job
+deletes project worktrees or user project output automatically.
 
 `vibebox provision` re-runs all idempotent guest phases. `vibebox rebuild`
 creates a clean official Ubuntu guest and provisions it again. Restore user

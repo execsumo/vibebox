@@ -25,6 +25,8 @@ if [[ -d "$ROOT/tailnet.d" ]]; then
     install -m 0644 "$ROOT"/tailnet.d/*.conf /etc/vibebox/tailnet.d/ 2>/dev/null || true
 fi
 install -m 0644 "$CONFIG_FILE" /etc/vibebox/vibebox.env
+install -d -m 0755 /etc/tmpfiles.d
+install -m 0644 "$ROOT/tmpfiles.d/tmp.conf" /etc/tmpfiles.d/tmp.conf
 systemctl daemon-reload
 
 systemctl enable --now vibebox-grow-disk.service
